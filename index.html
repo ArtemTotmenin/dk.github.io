@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#191724"><title>План ДК «Металлург»</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3f8;color:#242333;font:16px system-ui,Arial}
+header{background:#191724;color:#fff;padding:18px max(16px,calc((100% - 1050px)/2));display:flex;justify-content:space-between;align-items:center}
+main{max-width:1050px;margin:22px auto;padding:0 14px}.card{background:#fff;border:1px solid #e8e5ef;border-radius:15px;padding:17px;margin:14px 0}
+h1{font-size:21px;margin:0}h2{font-size:19px;margin:0 0 12px}.muted{color:#777487;font-size:13px}
+input,button{font:inherit;border-radius:9px;padding:10px;border:1px solid #ddd9e8}input{width:100%;margin:5px 0 12px}
+button{background:#6652a5;color:white;border:0;cursor:pointer}button.alt{background:#efedf5;color:#45366f}
+.hidden{display:none!important}.auth{max-width:410px;margin:10vh auto}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bar h2{margin:0 auto 0 0}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.day{min-height:75px;border:1px solid #ece9f2;border-radius:8px;padding:6px;background:#faf9fc;font-size:12px}.day.mine{background:#e5f6e9;border-color:#a6dcb1}.day b{font-size:14px}.event{margin-top:4px;line-height:1.2}
+.eventrow{padding:11px;border:1px solid #ebe8f1;border-radius:10px;margin:8px 0}.eventrow.mine{border-left:4px solid #42a765}
+label{font-size:13px;color:#686477}.gridform{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}.error{color:#b32642}
+@media(max-width:600px){.day{min-height:62px;padding:4px;font-size:10px}.gridform{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><h1>План ДК «Металлург»</h1><button id="logout" class="alt hidden">Выйти</button></header>
+<main>
+<section id="loginbox" class="card auth"><h2>Вход для сотрудников</h2><p class="muted">Учётные записи создаёт администратор. Самостоятельная регистрация закрыта.</p>
+<label>Электронная почта</label><input id="email" type="email"><label>Пароль</label><input id="password" type="password"><p id="loginerr" class="error"></p><button id="login">Войти</button></section>
+<section id="workspace" class="hidden">
+<div class="card bar"><h2 id="monthname">Календарь</h2><button class="alt" id="prev">←</button><button class="alt" id="next">→</button><button id="new">+ Мероприятие</button></div>
+<div class="card"><div class="days" id="calendar"></div></div>
+<div class="card"><div class="bar"><h2>Все мероприятия</h2><input id="filter" placeholder="Поиск" style="max-width:240px;margin:0"></div><div id="eventlist"></div></div>
+<div class="card hidden" id="editbox"><h2 id="editheading">Новое мероприятие</h2><div class="gridform">
+<div><label>Название</label><input id="title"></div><div><label>Место проведения</label><input id="venue"></div>
+<div><label>Дата начала</label><input id="start" type="date"></div><div><label>Дата окончания</label><input id="finish" type="date"></div>
+<div><label>Время</label><input id="time" placeholder="18:00"></div><div><label>Ответственные / участники</label><input id="people"></div></div>
+<p id="saveerr" class="error"></p><button id="save">Сохранить</button> <button class="alt" id="cancel">Отмена</button></div>
+<p class="muted">Общая база данных. Зелёным отмечены дни, когда сотрудник указан ответственным.</p>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);let db=null,me=null,profile=null,rows=[],month=new Date(),editing=null;
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function mine(e){let n=(profile?.full_name||'').toLowerCase().trim();return n&&(e.responsible||'').toLowerCase().includes(n)}
+function show(on){$('loginbox').classList.toggle('hidden',on);$('workspace').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on)}
+async function load(){let {data,error}=await db.from('events').select('*').order('start_date');if(error)throw error;rows=data||[];draw()}
+function draw(){let y=month.getFullYear(),m=month.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7,total=new Date(y,m+1,0).getDate();$('monthname').textContent=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(month);
+let html=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>'<div class="muted" style="text-align:center">'+x+'</div>').join('');for(let i=0;i<offset;i++)html+='<div></div>';
+for(let d=1;d<=total;d++){let iso=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,ev=rows.filter(e=>e.start_date<=iso&&e.end_date>=iso);html+=`<div class="day ${ev.some(mine)?'mine':''}"><b>${d}</b>${ev.slice(0,2).map(e=>`<div class="event">${esc(e.title)}</div>`).join('')}</div>`}
+$('calendar').innerHTML=html;let q=$('filter').value.toLowerCase();$('eventlist').innerHTML=rows.filter(e=>[e.title,e.venue,e.responsible].join(' ').toLowerCase().includes(q)).map(e=>`<div class="eventrow ${mine(e)?'mine':''}"><b>${esc(e.title)}</b><div class="muted">${esc(e.start_date)}${e.end_date!==e.start_date?' — '+esc(e.end_date):''} ${esc(e.start_time)} · ${esc(e.venue)}</div><div class="muted">Ответственные: ${esc(e.responsible||'—')}</div><button class="alt" onclick="edit('${e.id}')">Изменить</button> <button onclick="del('${e.id}')">Удалить</button></div>`).join('')||'<p class="muted">Нет мероприятий.</p>'}
+function editor(e){editing=e?.id||null;$('editheading').textContent=e?'Изменить мероприятие':'Новое мероприятие';[['title','title'],['venue','venue'],['start','start_date'],['finish','end_date'],['time','start_time'],['people','responsible']].forEach(([a,b])=>$(a).value=e?.[b]||'');$('editbox').classList.remove('hidden')}
+window.edit=id=>editor(rows.find(x=>x.id===id));window.del=async id=>{if(confirm('Удалить мероприятие?')){let {error}=await db.from('events').delete().eq('id',id);if(error)alert(error.message);else load()}};
+$('login').onclick=async()=>{if(!db){$('loginerr').textContent='Не заполнен config.js — сначала выполните настройку.';return}let {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error){$('loginerr').textContent=error.message;return}me=data.user;let p=await db.from('profiles').select('*').eq('id',me.id).maybeSingle();profile=p.data||{};show(true);try{await load()}catch(e){$('loginerr').textContent=e.message}};
+$('logout').onclick=async()=>{await db.auth.signOut();show(false)};$('prev').onclick=()=>{month.setMonth(month.getMonth()-1);draw()};$('next').onclick=()=>{month.setMonth(month.getMonth()+1);draw()};$('filter').oninput=draw;$('new').onclick=()=>editor(null);$('cancel').onclick=()=>$('editbox').classList.add('hidden');
+$('save').onclick=async()=>{let p={title:$('title').value.trim(),venue:$('venue').value.trim(),start_date:$('start').value,end_date:$('finish').value||$('start').value,start_time:$('time').value.trim(),responsible:$('people').value.trim(),created_by:me.id};if(!p.title||!p.start_date){$('saveerr').textContent='Укажите название и дату.';return}let q=editing?db.from('events').update(p).eq('id',editing):db.from('events').insert(p);let {error}=await q;if(error){$('saveerr').textContent=error.message;return}$('editbox').classList.add('hidden');await load()};
+(async()=>{if(window.PLAN_DK?.url&&window.PLAN_DK?.anonKey&&window.supabase)db=supabase.createClient(PLAN_DK.url,PLAN_DK.anonKey);if(db){let {data}=await db.auth.getSession();if(data.session){me=data.session.user;let p=await db.from('profiles').select('*').eq('id',me.id).maybeSingle();profile=p.data||{};show(true);load()}}})();
+</script></body></html>
